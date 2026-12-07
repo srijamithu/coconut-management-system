@@ -5,12 +5,12 @@
       <p>Manage and monitor your coconut stock.</p>
     </div>
 
-    <button class="add-button" type="button" (click)="openForm()">
+    <!-- <button class="add-button" type="button" (click)="openForm()">
       + Add Stock
-    </button>
+    </button> -->
   </div>
 
-  @if (showForm) {
+  <!-- @if (showForm) {
     <div class="form-overlay" (click)="closeForm()">
       <form
         class="stock-form"
@@ -125,7 +125,7 @@
         </div>
       </form>
     </div>
-  }
+  } -->
 
   <div class="inventory-table-card">
     <div class="table-header">
@@ -152,7 +152,7 @@
             <th>Purchase Price (₹)</th>
             <th>Selling Price (₹)</th>
             <th>Status</th>
-            <th>Actions</th>
+           <!-- <th>Actions</th> -->
           </tr>
         </thead>
 
@@ -164,7 +164,29 @@
               <td>{{ stock.quantity }}</td>
               <td>{{ stock.unit }}</td>
               <td>{{ stock.purchasePrice }}</td>
-              <td>{{ stock.sellingPrice }}</td>
+              <td>
+                @if (editingSellingPriceId === stock.id) {
+                  <div class="selling-price-edit">
+                    <input
+                      type="number"
+                      min="0.01"
+                      step="0.01"
+                      [(ngModel)]="sellingPriceDraft"
+                      [ngModelOptions]="{ standalone: true }"
+                    />
+                    <button type="button" class="action-button" (click)="saveSellingPrice(stock)">Save</button>
+                    <button type="button" class="action-button" (click)="cancelSellingPriceEdit()">Cancel</button>
+                  </div>
+                  @if (sellingPriceError) {
+                    <p class="error-message">{{ sellingPriceError }}</p>
+                  }
+                } @else {
+                  <div class="selling-price-display">
+                    <span>{{ stock.sellingPrice }}</span>
+                    <button type="button" class="action-button" (click)="editSellingPrice(stock)">Edit Price</button>
+                  </div>
+                }
+              </td>
               <td>
                 <span
                   class="status-badge"
@@ -175,28 +197,12 @@
                   {{ stock.status }}
                 </span>
               </td>
-              <td class="actions-cell">
-                <button
-                  type="button"
-                  class="action-button"
-                  (click)="editStock(stock)"
-                >
-                  Edit
-                </button>
-                <button
-                  type="button"
-                  class="action-button delete-button"
-                  (click)="deleteStock(stock)"
-                >
-                  Delete
-                </button>
-              </td>
             </tr>
           }
 
           @if (filteredStocks.length === 0) {
             <tr>
-              <td colspan="8" class="empty-state">No stock found</td>
+              <td colspan="7" class="empty-state">No stock found</td>
             </tr>
           }
         </tbody>

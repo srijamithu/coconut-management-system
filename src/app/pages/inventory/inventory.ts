@@ -1,5 +1,6 @@
 import { Component } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { InventoryLedger } from '../../services/inventory-ledger';
 
 interface Stock {
   id: string;
@@ -29,6 +30,15 @@ const SAMPLE_STOCKS: Stock[] = [
     purchasePrice: 20,
     sellingPrice: 30,
     status: 'Available'
+  },
+  {
+    id: 'STK003',
+    coconutType: 'Copra',
+    quantity: 1000,
+    unit: 'kg',
+    purchasePrice: 100,
+    sellingPrice: 0,
+    status: 'Available'
   }
 ];
 
@@ -44,10 +54,27 @@ export class Inventory {
   readonly pageSize = 5;
   currentPage = 1;
 
-  showForm = false;
-  editingStockId: string | null = null;
+  stocks: Stock[] = [];
+  editingSellingPriceId: string | null = null;
+  sellingPriceDraft = 0;
+  sellingPriceError = '';
 
-  stocks: Stock[] = this.loadStocks();
+  constructor(private inventoryLedger: InventoryLedger) {
+    const preview = this.inventoryLedger.previewInventory();
+
+    if (preview.success) {
+      this.stocks = preview.calculatedStock.map((stock) => ({
+        ...stock,
+        status: this.calculateStatus(Number(stock.quantity))
+      }));
+    } else {
+      this.stocks = this.loadStocks().map((stock) => ({
+        ...stock,
+        status: this.calculateStatus(Number(stock.quantity))
+      }));
+      console.error('Inventory calculation failed:', preview.message);
+    }
+  }
 
   private _searchText = '';
 
@@ -59,21 +86,6 @@ export class Inventory {
     this._searchText = value;
     this.currentPage = 1;
   }
-
-  newStock = {
-    coconutType: '',
-    quantity: 0,
-    unit: 'Pieces',
-    purchasePrice: 0,
-    sellingPrice: 0
-  };
-
-  formErrors = {
-    coconutType: '',
-    quantity: '',
-    purchasePrice: '',
-    sellingPrice: ''
-  };
 
   get filteredStocks(): Stock[] {
     const search = this.searchText.trim().toLowerCase();
@@ -126,172 +138,49 @@ export class Inventory {
     }
   }
 
-  openForm(): void {
-    this.resetForm();
-    this.showForm = true;
+  editSellingPrice(stock: Stock): void {
+    this.editingSellingPriceId = stock.id;
+    this.sellingPriceDraft = stock.sellingPrice;
+    this.sellingPriceError = '';
   }
 
-  editStock(stock: Stock): void {
-    this.editingStockId = stock.id;
-    this.newStock = {
-      coconutType: stock.coconutType,
-      quantity: stock.quantity,
-      unit: stock.unit,
-      purchasePrice: stock.purchasePrice,
-      sellingPrice: stock.sellingPrice
-    };
-    this.resetErrors();
-    this.showForm = true;
+  cancelSellingPriceEdit(): void {
+    this.editingSellingPriceId = null;
+    this.sellingPriceDraft = 0;
+    this.sellingPriceError = '';
   }
 
-  closeForm(): void {
-    this.showForm = false;
-    this.resetForm();
-  }
+  saveSellingPrice(stock: Stock): void {
+    const price = Number(this.sellingPriceDraft);
 
-  resetForm(): void {
-    this.editingStockId = null;
-    this.newStock = {
-      coconutType: '',
-      quantity: 0,
-      unit: 'Pieces',
-      purchasePrice: 0,
-      sellingPrice: 0
-    };
-    this.resetErrors();
-  }
-
-  private resetErrors(): void {
-    this.formErrors = {
-      coconutType: '',
-      quantity: '',
-      purchasePrice: '',
-      sellingPrice: ''
-    };
-  }
-
-  saveStock(): void {
-    if (!this.validateStock()) {
+    if (!Number.isFinite(price) || price <= 0) {
+      this.sellingPriceError = 'Selling price must be greater than zero.';
       return;
     }
 
-    const quantity = Number(this.newStock.quantity);
-    const purchasePrice = Number(this.newStock.purchasePrice);
-    const sellingPrice = Number(this.newStock.sellingPrice);
-    const status = this.calculateStatus(quantity);
-
-    if (this.editingStockId) {
-      const index = this.stocks.findIndex(
-        (stock) => stock.id === this.editingStockId
-      );
-
-      if (index !== -1) {
-        this.stocks[index] = {
-          ...this.stocks[index],
-          coconutType: this.newStock.coconutType,
-          quantity,
-          unit: this.newStock.unit,
-          purchasePrice,
-          sellingPrice,
-          status
-        };
-      }
-
-      this.ensureValidPage();
-    } else {
-      const nextId = this.stocks.reduce((max, stock) => {
-        const idNumber = Number(stock.id.replace('STK', ''));
-        return Number.isNaN(idNumber) ? max : Math.max(max, idNumber);
-      }, 0) + 1;
-
-      const stock: Stock = {
-        id: 'STK' + String(nextId).padStart(3, '0'),
-        coconutType: this.newStock.coconutType,
-        quantity,
-        unit: this.newStock.unit,
-        purchasePrice,
-        sellingPrice,
-        status
-      };
-
-      this.stocks.push(stock);
-      this.currentPage = this.totalPages;
-    }
-
-    this.saveStocks();
-    this.closeForm();
-  }
-
-  deleteStock(stock: Stock): void {
-    const confirmed = window.confirm(
-      `Are you sure you want to delete ${stock.id}?`
-    );
-
-    if (!confirmed) {
+    if (price < Number(stock.purchasePrice)) {
+      this.sellingPriceError = 'Selling price should not be lower than purchase price.';
       return;
     }
 
-    this.stocks = this.stocks.filter((item) => item.id !== stock.id);
-    this.ensureValidPage();
-    this.saveStocks();
-  }
+    const index = this.stocks.findIndex((item) => item.id === stock.id);
+    if (index === -1) {
+      this.cancelSellingPriceEdit();
+      return;
+    }
 
-  private validateStock(): boolean {
-    const errors = {
-      coconutType: '',
-      quantity: '',
-      purchasePrice: '',
-      sellingPrice: ''
+    this.stocks[index] = {
+      ...this.stocks[index],
+      sellingPrice: price,
+      status: this.calculateStatus(Number(this.stocks[index].quantity))
     };
 
-    if (!this.newStock.coconutType.trim()) {
-      errors.coconutType = 'Coconut type is required.';
-    }
-
-    const quantityValue = this.newStock.quantity as unknown;
-    const quantity = Number(quantityValue);
-    if (
-      quantityValue === null ||
-      quantityValue === undefined ||
-      quantityValue === '' ||
-      !Number.isFinite(quantity) ||
-      quantity < 0
-    ) {
-      errors.quantity = 'Quantity cannot be negative or empty.';
-    }
-
-    const purchasePrice = Number(this.newStock.purchasePrice);
-    if (
-      this.newStock.purchasePrice === null ||
-      this.newStock.purchasePrice === undefined ||
-      this.newStock.purchasePrice === ('' as unknown as number) ||
-      Number.isNaN(purchasePrice) ||
-      purchasePrice <= 0
-    ) {
-      errors.purchasePrice = 'Purchase price must be greater than zero.';
-    }
-
-    const sellingPrice = Number(this.newStock.sellingPrice);
-    if (
-      this.newStock.sellingPrice === null ||
-      this.newStock.sellingPrice === undefined ||
-      this.newStock.sellingPrice === ('' as unknown as number) ||
-      Number.isNaN(sellingPrice) ||
-      sellingPrice <= 0
-    ) {
-      errors.sellingPrice = 'Selling price must be greater than zero.';
-    } else if (!errors.purchasePrice && sellingPrice < purchasePrice) {
-      errors.sellingPrice = 'Selling price should not be lower than purchase price.';
-    }
-
-    this.formErrors = errors;
-
-    return (
-      !errors.coconutType &&
-      !errors.quantity &&
-      !errors.purchasePrice &&
-      !errors.sellingPrice
+    this.inventoryLedger.saveSellingPrice(
+      stock.coconutType,
+      stock.unit,
+      price
     );
+    this.cancelSellingPriceEdit();
   }
 
   private calculateStatus(quantity: number): string {
@@ -304,16 +193,6 @@ export class Inventory {
     }
 
     return 'Available';
-  }
-
-  private ensureValidPage(): void {
-    if (this.currentPage > this.totalPages) {
-      this.currentPage = this.totalPages;
-    }
-
-    if (this.currentPage < 1) {
-      this.currentPage = 1;
-    }
   }
 
   private loadStocks(): Stock[] {
@@ -332,6 +211,10 @@ export class Inventory {
 
       const stocks = parsed.filter((stock): stock is Stock => this.isStock(stock));
 
+      if (stocks.length === 0) {
+        return this.getSampleStocks();
+      }
+
       return stocks.map((stock) => ({
         ...stock,
         status: this.calculateStatus(Number(stock.quantity))
@@ -341,11 +224,69 @@ export class Inventory {
     }
   }
 
-  private saveStocks(): void {
-    try {
-      localStorage.setItem(this.storageKey, JSON.stringify(this.stocks));
-    } catch {}
-  }
+  // private saveStocks(): void {
+  //   try {
+  //     const stored = localStorage.getItem(this.storageKey);
+  //     let existing: unknown[] = [];
+
+  //     if (stored) {
+  //       const parsed: unknown = JSON.parse(stored);
+  //       if (Array.isArray(parsed)) {
+  //         existing = parsed;
+  //       }
+  //     }
+
+  //     const merged = existing.map((item) => {
+  //       if (typeof item !== 'object' || item === null) {
+  //         return item;
+  //       }
+
+  //       const record = item as Record<string, unknown>;
+  //       const match = this.stocks.find(
+  //         (stock) =>
+  //           stock.id === record['id'] ||
+  //           (stock.coconutType === record['coconutType'] && stock.unit === record['unit'])
+  //       );
+
+  //       if (!match) {
+  //         return item;
+  //       }
+
+  //       return {
+  //         ...record,
+  //         id: record['id'] ?? match.id,
+  //         sellingPrice: match.sellingPrice
+  //       };
+  //     });
+
+  //     for (const stock of this.stocks) {
+  //       const exists = merged.some((item) => {
+  //         if (typeof item !== 'object' || item === null) {
+  //           return false;
+  //         }
+  //         const record = item as Record<string, unknown>;
+  //         return (
+  //           record['id'] === stock.id ||
+  //           (record['coconutType'] === stock.coconutType && record['unit'] === stock.unit)
+  //         );
+  //       });
+
+  //       if (!exists) {
+  //         merged.push({
+  //           id: stock.id,
+  //           coconutType: stock.coconutType,
+  //           quantity: stock.quantity,
+  //           unit: stock.unit,
+  //           purchasePrice: stock.purchasePrice,
+  //           sellingPrice: stock.sellingPrice,
+  //           status: stock.status
+  //         });
+  //       }
+  //     }
+
+  //     localStorage.setItem(this.storageKey, JSON.stringify(merged));
+  //   } catch {}
+  // }
 
   private getSampleStocks(): Stock[] {
     return SAMPLE_STOCKS.map((stock) => ({ ...stock }));

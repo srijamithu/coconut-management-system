@@ -1,5 +1,6 @@
-import { Component } from '@angular/core';
+﻿import { Component } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { InventoryLedger } from '../../services/inventory-ledger';
 
 interface Purchase {
   id: string;
@@ -12,15 +13,15 @@ interface Purchase {
   purchaseDate: string;
 }
 
-interface InventoryStock {
-  id: string;
-  coconutType: string;
-  quantity: number;
-  unit: string;
-  purchasePrice: number;
-  sellingPrice: number; 
-  status: string;
-}
+// interface InventoryStock {
+//   id: string;
+//   coconutType: string;
+//   quantity: number;
+//   unit: string;
+//   purchasePrice: number;
+//   sellingPrice: number; 
+//   status: string;
+// }
 
 const SAMPLE_PURCHASES: Purchase[] = [
   {
@@ -32,6 +33,66 @@ const SAMPLE_PURCHASES: Purchase[] = [
     purchasePrice: 15,
     totalAmount: 7500,
     purchaseDate: '2026-11-16'
+  },
+  {
+    id: 'PUR002',
+    supplierName: 'Suresh',
+    coconutType: 'Mature Coconut',
+    quantity: 100,
+    unit: 'Pieces',
+    purchasePrice: 15,
+    totalAmount: 1500,
+    purchaseDate: '2026-11-18'
+  },
+  {
+    id: 'PUR003',
+    supplierName: 'Suresh',
+    coconutType: 'Tender Coconut',
+    quantity: 50,
+    unit: 'Pieces',
+    purchasePrice: 15,
+    totalAmount: 750,
+    purchaseDate: '2026-11-18'
+  },
+  {
+    id: 'PUR004',
+    supplierName: 'sowji',
+    coconutType: 'Mature Coconut',
+    quantity: 100,
+    unit: 'Pieces',
+    purchasePrice: 20,
+    totalAmount: 2000,
+    purchaseDate: '2026-11-21'
+  },
+  {
+    id: 'PUR005',
+    supplierName: 'Test Supplier',
+    coconutType: 'Mature Coconut',
+    quantity: 100,
+    unit: 'Pieces',
+    purchasePrice: 20,
+    totalAmount: 2000,
+    purchaseDate: '2026-11-21'
+  },
+  {
+    id: 'PUR006',
+    supplierName: 'Test Supplier',
+    coconutType: 'Mature Coconut',
+    quantity: 10,
+    unit: 'Pieces',
+    purchasePrice: 20,
+    totalAmount: 200,
+    purchaseDate: '2026-11-21'
+  },
+  {
+    id: 'PUR007',
+    supplierName: 'Test Supplier2',
+    coconutType: 'Mature Coconut',
+    quantity: 10,
+    unit: 'Pieces',
+    purchasePrice: 20,
+    totalAmount: 200,
+    purchaseDate: '2026-11-23'
   }
 ];
 
@@ -43,7 +104,7 @@ const SAMPLE_PURCHASES: Purchase[] = [
 })
 export class Purchases {
   private readonly storageKey = 'coconut_purchases';
-  private readonly inventoryStorageKey = 'coconut_inventory';
+  // private readonly inventoryStorageKey = 'coconut_inventory';
 
   readonly pageSize = 5;
   currentPage = 1;
@@ -52,6 +113,12 @@ export class Purchases {
   editingPurchaseId: string | null = null;
 
   purchases: Purchase[] = this.loadPurchases();
+
+  constructor(private inventoryLedger: InventoryLedger) {
+    if (localStorage.getItem(this.storageKey) === null) {
+      this.savePurchases();
+    }
+  }
 
   private _searchText = '';
 
@@ -180,6 +247,21 @@ export class Purchases {
     };
   }
 
+  private validateInventoryPreview(proposedPurchases: Purchase[]): boolean {
+    const preview = this.inventoryLedger.previewInventory(
+      proposedPurchases
+    );
+
+    if (!preview.success) {
+      window.alert(
+        `Cannot save this purchase: ${preview.message}`
+      );
+      return false;
+    }
+
+    return true;
+  }
+
   savePurchase(): void {
     if (!this.validatePurchase()) {
       return;
@@ -194,58 +276,12 @@ export class Purchases {
         (purchase) => purchase.id === this.editingPurchaseId
       );
 
-      if (index !== -1) {
-
-        const oldPurchase = this.purchases[index];
-
-        this.purchases[index] = {
-          ...this.purchases[index],
-          supplierName: this.newPurchase.supplierName.trim(),
-          coconutType: this.newPurchase.coconutType,
-          quantity,
-          unit: this.newPurchase.unit,
-          purchasePrice,
-          totalAmount,
-          purchaseDate: this.newPurchase.purchaseDate
-        };
-
-        if (
-          oldPurchase.coconutType === this.newPurchase.coconutType &&
-          oldPurchase.unit === this.newPurchase.unit
-        ) {
-          this.updaeteInventoryStock(
-            oldPurchase.coconutType,
-            oldPurchase.unit,
-            quantity - oldPurchase.quantity,
-            purchasePrice
-          );
-        } else {
-          this.updaeteInventoryStock(
-            oldPurchase.coconutType,
-            oldPurchase.unit,
-            -oldPurchase.quantity,
-            oldPurchase.purchasePrice
-          );
-
-          this.updaeteInventoryStock(
-            this.newPurchase.coconutType,
-            this.newPurchase.unit,
-            quantity,
-            purchasePrice
-          );
+      if (index === -1) {
+        return;
       }
 
-      this.ensureValidPage();
-      }
-    } else {
-      const nextId =
-        this.purchases.reduce((max, purchase) => {
-          const idNumber = Number(purchase.id.replace('PUR', ''));
-          return Number.isNaN(idNumber) ? max : Math.max(max, idNumber);
-        }, 0) + 1;
-
-      const purchase: Purchase = {
-        id: 'PUR' + String(nextId).padStart(3, '0'),
+      const updatedPurchase: Purchase = {
+        ...this.purchases[index],
         supplierName: this.newPurchase.supplierName.trim(),
         coconutType: this.newPurchase.coconutType,
         quantity,
@@ -254,23 +290,47 @@ export class Purchases {
         totalAmount,
         purchaseDate: this.newPurchase.purchaseDate
       };
-
-      this.purchases.push(purchase);
-
-      this.updaeteInventoryStock(
-        purchase.coconutType,
-        purchase.unit,
-        purchase.quantity,
-        purchase.purchasePrice
-      );
-
-      
-      this.currentPage = this.totalPages;
+       const proposedPurchases = [...this.purchases];
+       proposedPurchases[index] = updatedPurchase;
+       
+        if (!this.validateInventoryPreview(proposedPurchases)) {
+      return;
     }
 
-    this.savePurchases();
-    this.closeForm();
+    this.purchases = proposedPurchases;
+    this.ensureValidPage();
+
+  } else {
+    const nextId =
+      this.purchases.reduce((max, purchase) => {
+        const idNumber = Number(purchase.id.replace('PUR', ''));
+        return Number.isNaN(idNumber) ? max : Math.max(max, idNumber);
+      }, 0) + 1;
+
+    const purchase: Purchase = {
+      id: 'PUR' + String(nextId).padStart(3, '0'),
+      supplierName: this.newPurchase.supplierName.trim(),
+      coconutType: this.newPurchase.coconutType,
+      quantity,
+      unit: this.newPurchase.unit,
+      purchasePrice,
+      totalAmount,
+      purchaseDate: this.newPurchase.purchaseDate
+    };
+
+    const proposedPurchases = [...this.purchases, purchase];
+
+    if (!this.validateInventoryPreview(proposedPurchases)) {
+      return;
+    }
+
+    this.purchases = proposedPurchases;
+    this.currentPage = this.totalPages;
   }
+
+  this.savePurchases();
+  this.closeForm();
+}
 
   deletePurchase(purchase: Purchase): void {
     const confirmed = window.confirm(
@@ -281,39 +341,16 @@ export class Purchases {
       return;
     }
 
-    const stored = localStorage.getItem(this.inventoryStorageKey);
-
-    const stocks: InventoryStock[] = stored
-    ? JSON.parse(stored)
-    : [];
-
-    const stockIndex = stocks.findIndex(
-      stock => 
-        stock.coconutType === purchase.coconutType &&
-      stock.unit === purchase.unit
+    const proposedPurchases = this.purchases.filter(
+      (item) => item.id !== purchase.id
     );
 
-    if (stockIndex !== -1) {
-      const remainingQuantity = 
-      stocks[stockIndex].quantity - purchase.quantity;
-
-      if(remainingQuantity < 0) {
-        window.alert(
-          'Cannot delete this purchase because inventory quantity is insufficient.'
-        );
-        return;
-      }
+    if (!this.validateInventoryPreview(proposedPurchases)) {
+      return;
     }
 
-    this.updaeteInventoryStock(
-      purchase.coconutType,
-      purchase.unit,
-      -purchase.quantity,
-      purchase.purchasePrice
-    );
-    
-    this.purchases = this.purchases.filter((item) => item.id !== purchase.id);
-    this.ensureValidPage();
+    this.purchases = proposedPurchases;
+       this.ensureValidPage();
     this.savePurchases();
   }
 
@@ -414,67 +451,7 @@ export class Purchases {
     } catch {}
   }
 
-  private updaeteInventoryStock(
-    coconutType: string,
-    unit: string,
-    quantityChange: number,
-    purchasePrice: number
-  ): void {
-    try {
-      const stored = localStorage.getItem(this.inventoryStorageKey);
 
-      const stocks: InventoryStock[] = stored
-      ? JSON.parse(stored)
-      : [];
-
-      const stockIndex = stocks.findIndex(
-        stock => 
-          stock.coconutType === coconutType &&
-        stock.unit === unit
-      );
-
-      if(stockIndex !== -1) {
-        stocks[stockIndex].quantity += quantityChange;
-
-        stocks[stockIndex].status = 
-        stocks[stockIndex].quantity === 0
-        ? 'Out of Stock'
-        : stocks[stockIndex].quantity <= 50
-        ? 'Low Stock'
-        : 'Available';
-      } else if (quantityChange > 0) {
-        const nextId = stocks.reduce((max, stock) => {
-          const idNumber = Number(stock.id.replace('STK', ''));
-          return Number.isNaN(idNumber)
-          ? max
-          : Math.max(max, idNumber);
-        }, 0) + 1;
-
-        stocks.push({
-          id: 'STK' + String(nextId).padStart(3, '0'),
-          coconutType,
-          quantity: quantityChange,
-          unit,
-          purchasePrice,
-          sellingPrice: purchasePrice,
-          status:
-          quantityChange === 0
-          ? 'Out of Stock'
-          : quantityChange <= 50
-          ? 'Low Stock'
-          : 'Available'
-        });
-      }
-
-      localStorage.setItem(
-        this.inventoryStorageKey,
-        JSON.stringify(stocks)
-      );
-    } catch (error) {
-      console.error('Unable to update inventory stock:', error);
-    }
-  }
-    
   private getSamplePurchases(): Purchase[] {
     return SAMPLE_PURCHASES.map((purchase) => ({ ...purchase }));
   }

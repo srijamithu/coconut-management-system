@@ -1,6 +1,6 @@
 import { Component } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-
+import { InventoryLedger } from '../../services/inventory-ledger';
 
 interface Sale {
   id: string;
@@ -14,14 +14,25 @@ interface Sale {
   saleDate: string;
 }
 
-interface InventoryStock {
+// interface InventoryStock {
+//   id: string;
+//   coconutType: string;
+//   quantity: number;
+//   unit: string;
+//   purchasePrice: number;
+//   sellingPrice: number;
+//   status: string;
+// }
+
+interface Purchase {
   id: string;
+  supplierName: string;
   coconutType: string;
   quantity: number;
   unit: string;
   purchasePrice: number;
-  sellingPrice: number;
-  status: string;
+  totalAmount: number;
+  purchaseDate: string;
 }
 
 @Component({
@@ -33,7 +44,8 @@ interface InventoryStock {
 export class Sales {
 
   private readonly storageKey = 'coconut_sales';
-  private readonly inventoryStorageKey = 'coconut_inventory';
+  // private readonly inventoryStorageKey = 'coconut_inventory';
+  private readonly purchaseStorageKey = 'coconut_purchases';
 
   today = (() => {
     const date = new Date();
@@ -44,7 +56,9 @@ export class Sales {
       String(date.getDate()).padStart(2, '0')
     ].join('-');
   })();
-  constructor() {
+  constructor(
+    private readonly inventoryLedger: InventoryLedger
+  ) {
     const savedSales = localStorage.getItem(this.storageKey);
 
     if (savedSales) {
@@ -56,6 +70,34 @@ export class Sales {
     } else {
       this.saveSales();
     }
+
+    this.updateMissingPurchasePrices();
+    
+    const preview = this.calculateHistoricalPurchasePrices();
+
+  console.table(
+    this.sales.map(sale => ({
+      saleId: sale.id,
+      coconutType: sale.coconutType,
+      quantity: sale.quantity,
+      saleDate: sale.saleDate,
+      calculatedPurchasePrice: preview.get(sale.id) ?? 'Not calculated'
+    }))
+  );
+  }
+
+  private validatedInventoryPreview(proporsedSales: Sale[]): boolean {
+    const preview = this.inventoryLedger.previewInventory(
+      undefined,
+      proporsedSales
+    );
+
+    if (!preview.success) {
+      window.alert(preview.message);
+      return false;
+    }
+
+    return true;
   }
 
   private saveSales(): void {
@@ -69,15 +111,174 @@ export class Sales {
     }
   }
 
+  private getPurchases(): Purchase[] {
+    try {
+      const stored = localStorage.getItem(this.purchaseStorageKey);
+
+      return stored ? JSON.parse(stored) as Purchase[] : [];
+    } catch (error) {
+      console.error('Unable to load purchases:', error);
+      return [];
+    }
+  }
+
+  private getStoredPurchases(): Purchase[] {
+    return this.getPurchases().sort(
+      (a, b) =>
+        new Date(a.purchaseDate).getTime() -
+        new Date(b.purchaseDate).getTime()
+    );
+  }
+
+  private calculateHistoricalPurchasePrices(): Map<string, number> {
+    const stock = new Map<
+    string,
+    {
+      quantity: number; totalCost: number 
+    }
+    >();
+
+    stock.set('Mature Coconut|Pieces', {
+      quantity: 500,
+      totalCost: 500 * 15
+    });
+
+    stock.set('Tender Coconut|Pieces', {
+      quantity:300,
+      totalCost: 300 * 20
+    });
+
+    const calculatedPrices = new Map<string, number>();
+
+    const purchases = this.getStoredPurchases();
+    const sales = [...this.sales];
+
+    const dates = [
+      ...new Set([
+        ...purchases.map(p => p.purchaseDate),
+        ...sales.map(s => s.saleDate)
+      ])
+    ].sort();
+
+    for (const date of dates) {
+
+      for (const purchase of purchases.filter(
+        p => p.purchaseDate === date
+      )) {
+        const key = `${purchase.coconutType}|${purchase.unit}`;
+
+        const current = stock.get(key) ?? {
+          quantity: 0,
+          totalCost: 0
+        };
+
+        current.quantity += purchase.quantity;
+        current.totalCost += purchase.quantity * purchase.purchasePrice;
+
+        stock.set(key, current);
+      }
+
+      const dailySales = sales
+      .filter(s => s.saleDate === date)
+      .sort((a, b) => a.id.localeCompare(b.id));
+
+      for (const sale of dailySales) {
+        const key = `${sale.coconutType}|${sale.unit}`;
+        const current = stock.get(key);
+
+        if(!current || current.quantity < sale.quantity) {
+          console.error('Insufficient historical stock for:', sale.id);
+          continue;
+        }
+
+        const averagePrice = current.totalCost / current.quantity;
+        calculatedPrices.set(sale.id, Number(averagePrice.toFixed(2)));
+
+        current.totalCost -= averagePrice * sale.quantity;
+        current.quantity -= sale.quantity;
+
+        stock.set(key, current);
+      }
+    }
+
+    return calculatedPrices;
+  }
+
+  // private getAveragePurchasePrice(
+  //   coconutType: string,
+  //   unit: string,
+  //   saleDate: string
+  // ): number | null {
+
+  //   let totalQuantity = 0;
+  //   let totalCost = 0;
+
+  //   if (coconutType === 'Mature Coconut' && unit === 'Pieces') {
+  //     totalQuantity = 500;
+  //     totalCost = 500 * 15;
+  //   }
+
+  //   if (coconutType === 'Tender Coconut' && unit === 'Pieces') {
+  //     totalQuantity = 300;
+  //     totalCost = 300 * 20;
+  //   }
+
+  //   const purchases = this.getStoredPurchases();
+
+  //   for (const purchase of purchases) {
+
+  //     if (
+  //       purchase.coconutType !== coconutType ||
+  //       purchase.unit !== unit ||
+  //       purchase.purchaseDate > saleDate
+  //     ) {
+  //       continue;
+  //     }
+
+  //     totalCost += purchase.quantity * purchase.purchasePrice;
+  //     totalQuantity += purchase.quantity;
+  //   }
+
+  //   if (totalQuantity === 0) {
+  //     return null;
+  //   }
+
+  //   return totalCost / totalQuantity;
+  // }
+
+  private updateMissingPurchasePrices(): void {
+    const historicalPrices = this.calculateHistoricalPurchasePrices();
+    let updated = false;
+
+    this.sales = this.sales.map(sale => {
+      if (sale.purchasePrice !== undefined) {
+        return sale;
+      }
+
+      const purchasePrice = historicalPrices.get(sale.id);
+
+      if (purchasePrice == undefined) {
+        return sale;
+      }
+
+      updated = true;
+
+      return {
+        ...sale,
+        purchasePrice: Number(purchasePrice.toFixed(2))
+      };
+    });
+    if (updated) {
+      this.saveSales();
+    }
+  }
+
   private getInventoryPurchasePrice(
     coconutType: string,
     unit: string
   ): number | null {
-    const stored = localStorage.getItem(this.inventoryStorageKey);
+    const stocks = this.inventoryLedger.getInventory();
 
-    const stocks: InventoryStock[] = stored
-    ? JSON.parse(stored)
-    : [];
 
     const stock = stocks.find(
       item =>
@@ -88,58 +289,58 @@ export class Sales {
     return stock ? stock.purchasePrice : null;
   }
 
-  private updateInventoryStock(
-    coconutType: string,
-    unit: string,
-    quantityChange: number
-  ): boolean {
-    try {
-      const stored = localStorage.getItem(this.inventoryStorageKey);
+  // private updateInventoryStock(
+  //   coconutType: string,
+  //   unit: string,
+  //   quantityChange: number
+  // ): boolean {
+  //   try {
+  //     const stored = localStorage.getItem(this.inventoryStorageKey);
 
-      const stocks: InventoryStock[] = stored
-      ? JSON.parse(stored)
-      :[];
+  //     const stocks: InventoryStock[] = stored
+  //     ? JSON.parse(stored)
+  //     :[];
 
-      const stockIndex = stocks.findIndex(
-        stock =>
-          stock.coconutType === coconutType &&
-        stock.unit === unit
-      );
+  //     const stockIndex = stocks.findIndex(
+  //       stock =>
+  //         stock.coconutType === coconutType &&
+  //       stock.unit === unit
+  //     );
 
-      if (stockIndex === -1) {
-        window.alert('Matching inventory stock not found.');
-        return false;
-      }
+  //     if (stockIndex === -1) {
+  //       window.alert('Matching inventory stock not found.');
+  //       return false;
+  //     }
 
-      const newQuantity = 
-      stocks[stockIndex].quantity + quantityChange;
+  //     const newQuantity = 
+  //     stocks[stockIndex].quantity + quantityChange;
 
-      if (newQuantity < 0) {
-        window.alert('Insufficent inventory stock.');
-        return false;
-      }
+  //     if (newQuantity < 0) {
+  //       window.alert('Insufficent inventory stock.');
+  //       return false;
+  //     }
 
-      stocks[stockIndex].quantity = newQuantity;
+  //     stocks[stockIndex].quantity = newQuantity;
 
-      stocks[stockIndex].status =
-      newQuantity === 0
-      ? 'Out of Stock'
-      : newQuantity <= 50
-      ? 'Low Stock'
-      : 'Available';
+  //     stocks[stockIndex].status =
+  //     newQuantity === 0
+  //     ? 'Out of Stock'
+  //     : newQuantity <= 50
+  //     ? 'Low Stock'
+  //     : 'Available';
 
-      localStorage.setItem(
-        this.inventoryStorageKey,
-        JSON.stringify(stocks)
-      );
+  //     localStorage.setItem(
+  //       this.inventoryStorageKey,
+  //       JSON.stringify(stocks)
+  //     );
 
-      return true;
-    } catch (error) {
-      console.error('Unable to update inventory:', error);
-      window.alert('Unable to update inventory.');
-      return false;
-    }
-  }
+  //     return true;
+  //   } catch (error) {
+  //     console.error('Unable to update inventory:', error);
+  //     window.alert('Unable to update inventory.');
+  //     return false;
+  //   }
+  // }
   showForm = false;
 
   searchText = '';
@@ -168,19 +369,15 @@ export class Sales {
       return;
     }
 
-    const stockUpdated = this.updateInventoryStock(
-      sale.coconutType,
-      sale.unit,
-      sale.quantity
+    const proposedSales = this.sales.filter(
+      item => item.id !== sale.id
     );
 
-    if (!stockUpdated) {
+    if (!this.validatedInventoryPreview(proposedSales)) {
       return;
     }
 
-    this.sales = this.sales.filter(
-      item => item.id !== sale.id
-    );
+    this.sales = proposedSales;
     this.saveSales();
   }
 
@@ -202,118 +399,82 @@ export class Sales {
     this.resetForm();
   }
 
-  saveSale(): void {
-    if (!this.validateSale()) {
-      return;
-    }
-
-    const quantity = Number(this.newSale.quantity);
-    const sellingPrice = Number(this.newSale.sellingPrice);
-
-    const purchasePrice = this.getInventoryPurchasePrice(
-      this.newSale.coconutType,
-      this.newSale.unit
-    );
-
-    if (purchasePrice === null) {
-      window.alert('Purchase price not found in Inventory.');
-      return;
-    }
-
-    if(this.editingSaleId) {
-      const index = this.sales.findIndex(
-        sale => sale.id === this.editingSaleId
-      );
-
-      if(index !== -1) {
-        const oldSale = this.sales[index];
-
-        if(
-          oldSale.coconutType === this.newSale.coconutType &&
-          oldSale.unit === this.newSale.unit
-        ) {
-          const stockUpdated = this.updateInventoryStock(
-            oldSale.coconutType,
-            oldSale.unit,
-            oldSale.quantity - quantity
-          );
-
-          if (!stockUpdated) {
-            return;
-          }
-        } else {
-          const newStockUpdated = this.updateInventoryStock(
-            this.newSale.coconutType,
-            this.newSale.unit,
-            -quantity
-          );
-
-          if (!newStockUpdated) {
-            return;
-          }
-
-          const oldStockRestored = this.updateInventoryStock(
-            oldSale.coconutType,
-            oldSale.unit,
-            oldSale.quantity
-          );
-
-          if(!oldStockRestored) {
-            this.updateInventoryStock(
-              this.newSale.coconutType,
-              this.newSale.unit,
-              quantity
-            );
-            return;
-          }
-        }
-        this.sales[index] = {
-          ...oldSale,
-          ...this.newSale,
-          quantity,
-          purchasePrice,
-          sellingPrice,
-          totalAmount: quantity * sellingPrice
-        };
-      }
-    }
-    else {
-      const nextId = this.sales.reduce((max, sale) => {
-        const match = sale.id.match(/^SAL(\d+)$/i);
-
-        if (!match) {
-          return max;
-        }
-
-        return Math.max(max, Number(match[1]));
-      }, 0) + 1;
-
-      const sale: Sale = {
-        id: 'SAL' + String(nextId).padStart(3, '0'),
-        ...this.newSale,
-        quantity,
-        purchasePrice,
-        sellingPrice,
-        totalAmount: quantity * sellingPrice
-      };
-
-      const stockUpdated = this.updateInventoryStock(
-        sale.coconutType,
-        sale.unit,
-        -sale.quantity
-      );
-
-      if (!stockUpdated){
-        return;
-      }
-      this.sales.push(sale);
-    }
-
-     this.saveSales();
-    this.closeForm();
-  }
 
   
+saveSale(): void {
+  if (!this.validateSale()) {
+    return;
+  }
+
+  const quantity = Number(this.newSale.quantity);
+  const sellingPrice = Number(this.newSale.sellingPrice);
+
+  const purchasePrice = this.getInventoryPurchasePrice(
+    this.newSale.coconutType,
+    this.newSale.unit
+  );
+
+  if (purchasePrice === null) {
+    window.alert('Purchase price not found in Inventory.');
+    return;
+  }
+
+  let proposedSales: Sale[];
+
+  if (this.editingSaleId) {
+    const index = this.sales.findIndex(
+      sale => sale.id === this.editingSaleId
+    );
+
+    if (index === -1) {
+      return;
+    }
+
+    const oldSale = this.sales[index];
+
+    const updatedSale: Sale = {
+      ...oldSale,
+      ...this.newSale,
+      quantity,
+      purchasePrice,
+      sellingPrice,
+      totalAmount: quantity * sellingPrice
+    };
+
+    proposedSales = [...this.sales];
+    proposedSales[index] = updatedSale;
+
+  } else {
+    const nextId = this.sales.reduce((max, sale) => {
+      const match = sale.id.match(/^SAL(\d+)$/i);
+
+      if (!match) {
+        return max;
+      }
+
+      return Math.max(max, Number(match[1]));
+    }, 0) + 1;
+
+    const newSale: Sale = {
+      id: 'SAL' + String(nextId).padStart(3, '0'),
+      ...this.newSale,
+      quantity,
+      purchasePrice,
+      sellingPrice,
+      totalAmount: quantity * sellingPrice
+    };
+
+    proposedSales = [...this.sales, newSale];
+  }
+
+  if (!this.validatedInventoryPreview(proposedSales)) {
+    return;
+  }
+
+  this.sales = proposedSales;
+  this.saveSales();
+  this.closeForm();
+}
 
   private validateSale(): boolean {
     const errors = {
