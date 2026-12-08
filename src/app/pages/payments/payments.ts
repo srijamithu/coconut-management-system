@@ -11,6 +11,13 @@ interface Payment {
   status: string;
 }
 
+interface Sale {
+  id: string;
+  customerName: string;
+  totalAmount: number;
+  saleDate: string;
+}
+
 const SAMPLE_PAYMENTS: Payment[] = [
   {
     id: 'PAY001',
@@ -40,6 +47,7 @@ const SAMPLE_PAYMENTS: Payment[] = [
 })
 export class Payments {
   private readonly storageKey = 'coconut_payments';
+  private readonly salesStorageKey = 'coconut_sales';
 
   readonly pageSize = 5;
   currentPage = 1;
@@ -49,7 +57,78 @@ export class Payments {
 
   payments: Payment[] = this.loadPayments();
 
+  sales: Sale[] = this.loadSales();
+
   searchText = '';
+
+  onSaleChange(saleId: string): void {
+    const selectedSale = this.sales.find(
+      sale => sale.id === saleId
+    );
+
+    if (selectedSale) {
+      this.newPayment.customerName = selectedSale.customerName;
+    } else {
+      this.newPayment.customerName = '';
+    }
+
+    this.newPayment.saleId = saleId;
+  }
+
+  get previouslyPaidAmount(): number {
+    return this.payments
+    .filter(payment =>
+      payment.saleId === this.newPayment.saleId &&
+      payment.id !== this.editingPaymentId
+    )
+    .reduce((total, payment) => total + payment.amount, 0);
+  }
+
+  get selectedSaleTotal(): number {
+    const sale = this.sales.find(
+      item => item.id === this.newPayment.saleId
+    );
+
+    return sale ? sale.totalAmount : 0;
+  }
+
+  get remainingBalance(): number {
+    return Math.max(
+      0,
+      this.selectedSaleTotal - this.previouslyPaidAmount
+    );
+  }
+
+  private calculatePaymentStatus(amount: number): string {
+    const totalPaid = this.previouslyPaidAmount + amount;
+
+    if (totalPaid >= this.selectedSaleTotal) {
+      return 'Paid';
+    }
+
+    if (totalPaid > 0) {
+      return 'Partial';
+    }
+
+    return 'Unpaid';
+  }
+
+  get paymentStatusPreview(): string {
+    if (!this.newPayment.saleId) {
+      return 'Pending';
+    }
+
+    if (this.remainingBalance <= 0) {
+      return 'Paid';
+    }
+    const amount = Number(this.newPayment.amount);
+
+    if (amount <= 0) {
+      return 'Pending';
+    }
+
+    return this.calculatePaymentStatus(amount);
+  }
 
   newPayment = {
     customerName: '',
@@ -191,7 +270,7 @@ export class Payments {
       amount: Number(this.newPayment.amount),
       paymentMethod: this.newPayment.paymentMethod,
       paymentDate: this.newPayment.paymentDate,
-      status: this.newPayment.status
+      status: this.calculatePaymentStatus(Number(this.newPayment.amount))
     };
 
     if (this.editingPaymentId) {
@@ -274,6 +353,14 @@ export class Payments {
       errors.amount = 'Payment amount must be greater than zero.';
     }
 
+    if (
+      this.newPayment.saleId &&
+      amount > this.remainingBalance &&
+      !errors.amount
+    ) {
+      errors.amount = 'Payment amount cannot exceed the remaining balance.';
+    }
+
     if (!this.newPayment.paymentMethod) {
       errors.paymentMethod = 'Payment method is required.';
     }
@@ -320,6 +407,35 @@ export class Payments {
       );
     } catch {
       return this.getSamplePayments();
+    }
+  }
+
+  private loadSales(): Sale[] {
+    try {
+      const stored = localStorage.getItem(this.salesStorageKey);
+
+      if (!stored) {
+        return [];
+      }
+
+      const parsed: unknown = JSON.parse(stored);
+
+      if (!Array.isArray(parsed)) {
+        return [];
+      }
+
+      return parsed.filter(
+        (sale): sale is Sale =>
+          typeof sale === 'object' &&
+        sale !== null &&
+        typeof sale['id'] === 'string' &&
+        typeof sale['customerName'] === 'string' &&
+        typeof sale['totalAmount'] === 'number' &&
+        typeof sale['saleDate'] === 'string'
+      );
+    } catch {
+      console.error('Unable to load sales.');
+      return [];
     }
   }
 

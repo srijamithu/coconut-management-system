@@ -43,6 +43,12 @@ interface Purchase {
 })
 export class Sales {
 
+
+  onCoconutTypeChange(coconutType: string): void {
+    this.newSale.unit = 
+    coconutType === 'Copra' ? 'kg' : 'Pieces';
+  }
+  
   private readonly storageKey = 'coconut_sales';
   // private readonly inventoryStorageKey = 'coconut_inventory';
   private readonly purchaseStorageKey = 'coconut_purchases';
@@ -122,13 +128,13 @@ export class Sales {
     }
   }
 
-  private getStoredPurchases(): Purchase[] {
-    return this.getPurchases().sort(
-      (a, b) =>
-        new Date(a.purchaseDate).getTime() -
-        new Date(b.purchaseDate).getTime()
-    );
-  }
+  // private getStoredPurchases(): Purchase[] {
+  //   return this.getPurchases().sort(
+  //     (a, b) =>
+  //       new Date(a.purchaseDate).getTime() -
+  //       new Date(b.purchaseDate).getTime()
+  //   );
+  // }
 
   private calculateHistoricalPurchasePrices(): Map<string, number> {
     const stock = new Map<
@@ -150,7 +156,7 @@ export class Sales {
 
     const calculatedPrices = new Map<string, number>();
 
-    const purchases = this.getStoredPurchases();
+    const purchases = this.getPurchases();
     const sales = [...this.sales];
 
     const dates = [
@@ -277,13 +283,18 @@ export class Sales {
     coconutType: string,
     unit: string
   ): number | null {
-    const stocks = this.inventoryLedger.getInventory();
+    const preview = this.inventoryLedger.previewInventory();
 
+    if (!preview.success) {
+      return null;
+    }
 
-    const stock = stocks.find(
-      item =>
-        item.coconutType === coconutType &&
-      item.unit === unit
+    const stock = preview.calculatedStock.find(
+      item => 
+        item.coconutType.trim().toLowerCase() ===
+      coconutType.trim().toLowerCase() &&
+      item.unit.trim().toLowerCase() ===
+      unit.trim().toLowerCase()
     );
 
     return stock ? stock.purchasePrice : null;
