@@ -208,4 +208,19 @@ td {
   .transactions {
     padding: 15px;
   }
+
+  .table-container {
+    overflow-x: auto;
+  }
+
+  table {
+    min-width: 650px;
+    white-space: nowrap;
+  }
+
+  th,
+  td {
+    padding: 12px 10px;
+    font-size: 12px;
+  }
 }

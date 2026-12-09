@@ -48,7 +48,7 @@ export class Sales {
     this.newSale.unit = 
     coconutType === 'Copra' ? 'kg' : 'Pieces';
   }
-  
+
   private readonly storageKey = 'coconut_sales';
   // private readonly inventoryStorageKey = 'coconut_inventory';
   private readonly purchaseStorageKey = 'coconut_purchases';
@@ -152,6 +152,11 @@ export class Sales {
     stock.set('Tender Coconut|Pieces', {
       quantity:300,
       totalCost: 300 * 20
+    });
+
+    stock.set('Copra|kg', {
+      quantity: 1000,
+      totalCost: 1000 * 100
     });
 
     const calculatedPrices = new Map<string, number>();

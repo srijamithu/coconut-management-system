@@ -11,15 +11,23 @@
     <div class="filter-card">
         <div class="filter-group">
             <label>From Date</label>
-            <input type="date" />
+            <input type="date" 
+            [(ngModel)]="fromDate"
+            />
         </div>
 
         <div class="filter-group">
             <label>To Date</label>
-            <input type="date" />
+            <input type="date"
+            [(ngModel)]="toDate"
+             />
         </div>
 
-        <button class="filter-button">
+        <button 
+        class="filter-button"
+        type="button"
+        (click)="applyDateFilter()"
+        >
             Apply Filter
         </button>
     </div>
@@ -36,6 +44,14 @@
         </div>
 
         <div class="summary-card">
+    <div class="card-icon profit-icon">📈</div>
+    <div>
+        <p>Total Profit</p>
+        <h2>₹{{ totalProfit | number:'1.2-2' }}</h2>
+    </div>
+</div>
+
+        <div class="summary-card">
 
             <div class="card-icon transaction-icon">📋</div>
             <div>
@@ -43,6 +59,12 @@
                 <h2>{{ totalTransactions }}</h2>
             </div>
         </div>
+
+            <!-- <div>
+                <p>Total Profit</p>
+                <h2>₹{{ formattedTotalProfit }}</h2>
+            </div>
+        </div> -->
 
         <div class="summary-card">
             <div class="card-icon purchase-icon">🛒</div>
@@ -64,7 +86,9 @@
             <div class="card-icon inventory-icon">📦</div>
             <div>
                 <p>Current Stock</p>
-                <h2>-</h2>
+                <h2>{{ getStockQuantity('Mature Coconut', 'Pieces') }} Pieces</h2>
+                <p>Tender: {{ getStockQuantity('Tender Coconut', 'Pieces') }} Pieces</p>
+                <p>Copra: {{ getStockQuantity('Copra', 'kg') }} kg</p>
             </div>
         </div>
 
