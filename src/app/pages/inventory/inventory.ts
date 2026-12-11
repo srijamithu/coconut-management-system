@@ -188,7 +188,23 @@ export class Inventory {
       return 'Out of Stock';
     }
 
-    if (quantity <= 50) {
+    let lowStockLimit = 50;
+
+    try {
+      const savedSettings = localStorage.getItem('coconut_inventory_setting');
+
+      if (savedSettings) {
+        const settings = JSON.parse(savedSettings)
+        const configuredLimit = Number(settings.lowStockLimit);
+        if (Number.isInteger(configuredLimit) && configuredLimit >= 1) {
+          lowStockLimit = configuredLimit;
+        }
+      }
+    } catch {
+      console.error('Unable to load inventory settings.');
+    }
+
+    if (quantity <= lowStockLimit) {
       return 'Low Stock';
     }
 

@@ -1,5 +1,4 @@
 import { TestBed } from '@angular/core/testing';
-
 import { InventoryLedger } from './inventory-ledger';
 
 describe('InventoryLedger', () => {
@@ -58,7 +57,6 @@ describe('InventoryLedger', () => {
     ]));
 
     const result = service.previewInventory();
-
     expect(result.success).toBe(true);
 
     const matureStock = result.calculatedStock.find(
@@ -119,4 +117,30 @@ describe('InventoryLedger', () => {
     expect(JSON.parse(localStorage.getItem('coconut_purchases')!)).toEqual(purchases);
     expect(JSON.parse(localStorage.getItem('coconut_sales')!)).toEqual(sales);
   });
+
+it('should show Out of stock when all opening stock is sold', () => {
+  const sales = [
+    {
+      id: 'SAL-TEST',
+      customerName: 'TEST Customer',
+      coconutType: 'Mature Coconut',
+      quantity: 500,
+      unit: 'Pieces',
+      sellingPrice: 20,
+      totalAmount: 10000,
+      saleDate: '2026-01-01',
+    },
+  ];
+
+  const result = service.previewInventory([], sales);
+
+  expect(result.success).toBe(true);
+
+  const matureStock = result.calculatedStock.find(
+    stock => stock.coconutType === 'Mature Coconut'
+  );
+
+  expect(matureStock?.quantity).toBe(0);
+  expect(matureStock?.status).toBe('Out of Stock');
+   });
 });

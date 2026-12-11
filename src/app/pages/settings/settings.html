@@ -1,0 +1,127 @@
+<div class="setting-page">
+
+    <div class="page-header">
+        <div>
+            <h1>Settings</h1>
+            <p>Manage your business preferences and application settings.</p>
+        </div>
+    </div>
+
+    <div class="setting-grid">
+
+        <div class="setting-card">
+            <div class="settings-icon">🏢</div>
+            <h3>Business Profile</h3>
+
+            <form (ngSubmit)="saveBusinessProfile()">
+
+                <label>Business Name</label>
+                <input
+                type="text"
+                name="businessName"
+                [(ngModel)]="businessName"
+                placeholder="Enter business name"
+                required
+                />
+
+                <label>Owner Name</label>
+                <input
+                type="text"
+                name="ownerName"
+                [(ngModel)]="ownerName"
+                placeholder="Enter owner name"
+                required
+                />
+
+                <label>Phone Number</label>
+                <input
+                type="tel"
+                name="phone"
+                [(ngModel)]="phone"
+                placeholder="Enter phone number"
+                required
+                />
+                
+                <label>Business Address</label>
+                <textarea
+                name="address"
+                [(ngModel)]="address"
+                placeholder="Enter business address"
+                required
+                ></textarea>
+
+                <button type="submit">Save profile</button>
+
+            </form>
+        
+        </div>
+
+        <div class="setting-card">
+            <div class="settings-icon">⚙️</div>
+            <h3>General Setting</h3>
+
+            <label>Currency</label>
+            <select name="currency" [(ngModel)]="currency">
+                <option value="INR">Indian Rupee (₹)</option>
+                <option value="USD">US Dollar ($)</option>
+                <option value="EUR">Euro (€)</option>
+            </select>
+
+            <label>Date Format</label>
+            <select name="dateFormat" [(ngModel)]="dateFormat">
+                <option value="DD-MM-YYYY">DD-MM-YYYY</option>
+                <option value="MM-DD-YYYY">MM-DD-YYYY</option>
+                <option value="YYYY-MM-DD">YYYY-MM-DD</option>
+            </select>
+
+            <label>Language</label>
+            <select name="language" [(ngModel)]="language">
+                <option value="English">English</option>
+                <option value="Telugu">Telugu</option>
+                <option value="Hindi">Hindi</option>
+            </select>
+
+            <button type="button" (click)="saveGeneralSettings()">
+                Save General Settings
+            </button>
+        </div>
+
+        <div class="setting-card">
+            <div class="settings-icon">📦</div>
+            <h3>Inventory Setting</h3>
+
+            <label>Low Stock Limit</label>
+            <input
+            type="number"
+            name="lowStockLimit"
+            [(ngModel)]="lowStockLimit"
+            min="1"
+            step="1"
+            required
+            />
+
+            <label>
+                <input
+                type="checkbox"
+                name="enabledStockAlerts"
+                [(ngModel)]="enableStockAlerts"
+                />
+                Enable Stock Alerts
+            </label>
+
+            <button type="button" (click)="saveInventorySettings()">
+                Save Inventory Settings
+            </button>
+        </div>
+
+
+        <div class="setting-card">
+            <div class="settings-icon">💾</div>
+            <h3>Data Management</h3>
+            <p>Manage business data backups and restoration.</p>
+            <button type="button">Manage Data</button>
+        </div>
+
+    </div>
+
+</div>

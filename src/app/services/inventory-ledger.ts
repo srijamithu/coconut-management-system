@@ -214,7 +214,7 @@ export class InventoryLedger {
           sellingPrice: 
           sellingPrices[`${item.coconutType}|${item.unit}`] ??
           existing?.sellingPrice ?? 0,
-          status: item.quantity > 0 ? 'Available' : 'Out of stock',
+          status: item.quantity > 0 ? 'Available' : 'Out of Stock',
         };
       });
 

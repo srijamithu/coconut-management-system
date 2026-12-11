@@ -8,6 +8,7 @@ import { Purchases } from './pages/purchases/purchases';
 import { Sales } from './pages/sales/sales';
 import { Payments } from './pages/payments/payments';
 import { Reports } from './pages/reports/reports';
+import { Settings } from './pages/settings/settings';
 
 export const routes: Routes = [
   {
@@ -59,6 +60,12 @@ export const routes: Routes = [
     path: 'reports',
     component: Reports,
     title: 'Reports | Coconut Management System'
+  },
+
+  {
+    path: 'settings',
+    component: Settings,
+    title: 'Setting | Coconut Management System'
   },
   {
     path: '**',
